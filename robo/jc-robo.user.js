@@ -1,12 +1,13 @@
 // ==UserScript==
 // @name         JC Robô de Envio – Obras Brisanet
 // @namespace    jc-engenharia
-// @version      1.4.0
+// @version      1.5.5
 // @updateURL    https://raw.githubusercontent.com/Julioccnascimento/fotos3w/main/robo/jc-robo.user.js
 // @downloadURL  https://raw.githubusercontent.com/Julioccnascimento/fotos3w/main/robo/jc-robo.user.js
 // @description  Envia sozinho os formulários de produção (RELATÓRIO DE MATERIAL) e de fotos CEO/CTO do painel de obras, puxa as fotos e os testes OTDR que o técnico manda pelo app.
 // @match        https://a6f27b2c-197a-4641-8126-0776a82e35eb.frame.claudeusercontent.com/*
 // @match        https://docs.google.com/forms/*
+// @match        *://*/*
 // @run-at       document-idle
 // @grant        GM_setValue
 // @grant        GM_getValue
@@ -24,7 +25,7 @@
 
 (function () {
   'use strict';
-  const VER = '1.4.0';
+  const VER = '1.5.5';
   const FORM_PROD = '1FAIpQLSdD0NVI7nhda_pWRitr6d81AP1vbQGe90T2bto8nVLSQuo_CA';
   const FORM_FOTO = '1FAIpQLScPZ4LTRqMnu0dxaV_6cANWTFa1c1C5UlgrrHpTXwT9m4PRAg';
   const FOTO_URL = 'https://docs.google.com/forms/d/e/' + FORM_FOTO + '/viewform?usp=pp_url';
@@ -36,7 +37,7 @@
     CEO: ['tubos-loose', 'bandeja', 'ident-interna', 'fechamento', 'caixa-instalada', 'poste-completo'],
     CTO: ['tubos-loose', 'fibras', 'ident-interna', 'ident-externa', 'reserva-tecnica', 'caixa-no-poste', 'bap-esquerdo', 'bap-direito', 'poste-completo']
   };
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  let sleep = ms => new Promise(r => setTimeout(r, ms));
   const now = () => new Date().toISOString();
   const pe = n => String(n).padStart(2, '0');
   const dia = iso => { const t = iso ? new Date(iso) : new Date(); return t.getFullYear() + '-' + pe(t.getMonth() + 1) + '-' + pe(t.getDate()); };
@@ -89,6 +90,26 @@
   }
 
   // =====================================================================
+  // 0) ABRE O PAINEL SOZINHO: em qualquer site aberto no Chrome, se o robô
+  //    não deu sinal de vida há 3 min, abre o painel numa aba fixada em 2º plano
+  // =====================================================================
+  const PAINEL = 'https://claude.ai/artifact/Mch3N6k81DfVeum5RfDtiv';
+  if (!/frame\.claudeusercontent\.com$/.test(location.hostname) && location.hostname !== 'docs.google.com') {
+    if (window.top !== window) return;
+    if (location.hostname === 'claude.ai' && /^\/(code\/)?artifact\//.test(location.pathname)) return;
+    const confere = () => {
+      const t = Date.now(), vivo = +GM_getValue('jcVivo', 0), abr = +GM_getValue('jcAbrindo', 0);
+      if (GM_getValue('jcAutoAbrir', true) !== false && t - vivo > 180000 && t - abr > 300000) {
+        GM_setValue('jcAbrindo', t);
+        GM_openInTab(PAINEL, { active: false, insert: false, setParent: false, pinned: true });
+        log('painel aberto em 2º plano pelo robô (a partir de ' + location.hostname + ')');
+      }
+    };
+    confere(); setInterval(confere, 60000); // se a aba do painel for fechada, reabre em até ~4 min
+    return;
+  }
+
+  // =====================================================================
   // 1) NO PAINEL (iframe do artefato)
   // =====================================================================
   if (/frame\.claudeusercontent\.com$/.test(location.hostname)) {
@@ -123,7 +144,8 @@
     function infoFoto(f) {
       const nomes = SLOTS[f.tipo] || [];
       const ids = nomes.map((n, i) => { const s = (f.slots || {})['f' + (i + 1)]; return s && s[0] && s[0].id; });
-      return { nomes, ids, completa: nomes.length > 0 && ids.every(Boolean) };
+      const drives = nomes.map((n, i) => { const s = (f.slots || {})['f' + (i + 1)]; return s && s[0] && s[0].drive; });
+      return { nomes, ids, drives, completa: nomes.length > 0 && ids.every(Boolean) };
     }
     function fila() {
       const L = [], links = getJ('jcLinks', {});
@@ -153,7 +175,7 @@
       const url = FOTO_URL + '&entry.803845768=' + encodeURIComponent(o.codigo || '') + '&entry.898611727=' + encodeURIComponent(cx) + '&entry.1127462450=' + encodeURIComponent(geo) + '&entry.2106223432=' + encodeURIComponent(f.tipo);
       const pre = curto(o) + '_' + cx.replace(/[^\w.-]+/g, '-');
       const files = [];
-      for (let i = 0; i < I.ids.length; i++) files.push({ name: pre + '_F' + (i + 1) + '_' + I.nomes[i] + '.jpg', blob: await blobAsset(I.ids[i]) });
+      for (let i = 0; i < I.ids.length; i++) files.push({ name: pre + '_F' + (i + 1) + '_' + I.nomes[i] + '.jpg', blob: await blobAsset(I.ids[i]).catch(async e => { const b = I.drives && I.drives[i] && await driveBlob(I.drives[i]); if (b) { log('foto F' + (i + 1) + ' baixada de novo do Drive'); return b; } throw e; }) });
       return { id: 'foto:' + f.id + ':' + (f.envioId || f.filaEm || ''), kind: 'foto', url, tipo: f.tipo, expect: [o.codigo || '', cx].filter(Boolean), files };
     }
 
@@ -182,12 +204,27 @@
       S.rodando = { it, id: job.id, em: Date.now() };
       setJ('jcCur', st); log('enviando ' + job.id);
       S.last = 'Enviando: ' + (it.k === 'rota' ? it.d.de + ' → ' + it.d.ate : it.d.tipo + ' ' + (it.d.caixa || it.d.nome));
-      S.tab = GM_openInTab(job.url, { active: true, insert: true, setParent: true });
+      if (S.tab && S.tab.close) { try { S.tab.close(); } catch (e) { } }
+      S.tab = GM_openInTab(job.url + '#jcjob=' + encodeURIComponent(job.id), { active: false, insert: true, setParent: true });
       ui();
     }
     async function marcaErro(it, msg) {
       erro(msg);
       try { await S.db.doc((it.k === 'rota' ? 'rotas/' : 'fotos/') + it.d.id).update({ roboErro: msg, roboErroEm: now() }); } catch (e) { }
+    }
+    // caixas obrigatórias da obra (KMZ sem EXISTENTE + caixas incluídas no mapa) x fotos já enviadas
+    const nCx = t => String(t || '').toUpperCase().replace(/\(.*?\)/g, '').replace(/[^A-Z0-9]/g, '');
+    function situacaoFotos(o) {
+      const k = o.kmz || {}, req = [];
+      for (const tp of ['ceo', 'cto']) for (const c of (k[tp] || [])) {
+        const nome = String(c[2] || ''); if (!/^\s*(CEO|CTO)[-_ ][^\s]*\d{4}/i.test(nome) || /EXISTENTE/i.test(nome)) continue;
+        if (c[3] === 'add') continue; req.push(nome.replace(/\s*\(.*$/, '').trim());
+      }
+      for (const a of (o.cxAdd || [])) if (/^(CEO|CTO)$/i.test(a.tipo || '')) req.push(a.nome);
+      const uniq = [...new Map(req.map(r => [nCx(r), r])).values()];
+      const env = new Set(S.fotos.filter(f => f.obraId === o.id && f.enviado && f.tipo !== 'RESERVA').map(f => nCx(f.caixa || f.nome)));
+      const falta = uniq.filter(r => !env.has(nCx(r)));
+      return { total: uniq.length, ok: uniq.length - falta.length, falta };
     }
     async function concluido(it, r) {
       const q = r.at || now(), o = S.obras.find(x => x.id === it.d.obraId);
@@ -197,7 +234,12 @@
           if (o) await S.db.doc('obras/' + o.id).update({ docs: { producao: { status: 'aprovado', data: dia() } } });
         } else {
           await S.db.doc('fotos/' + it.d.id).update({ enviado: true, enviadoEm: q, fila: false, roboErro: null });
-          if (o) await S.db.doc('obras/' + o.id).update({ docs: { fotos: { status: 'aprovado', data: dia() } } });
+          const fl = S.fotos.find(x => x.id === it.d.id); if (fl) fl.enviado = true;
+          if (o) {
+            const sit = situacaoFotos(o);
+            if (sit.falta.length) await S.db.doc('obras/' + o.id).update({ docs: { fotos: { status: 'pendente', data: '', obs: sit.ok + ' de ' + sit.total + ' caixas enviadas; falta: ' + sit.falta.join(', ') } } });
+            else await S.db.doc('obras/' + o.id).update({ docs: { fotos: { status: 'aprovado', data: dia(), obs: '' } } });
+          }
         }
         S.last = 'Enviado ✓ ' + new Date(q).toLocaleTimeString('pt-BR');
       } catch (e) { erro('enviou, mas não gravou no painel: ' + (e.message || e.code)); }
@@ -215,6 +257,7 @@
     setInterval(() => {
       const c = getJ('jcCur', null); if (!c) return;
       if (Date.now() - (c.mov || 0) > 12 * 60 * 1000) {
+        if (S.tab && S.tab.close) { try { S.tab.close(); } catch (e) { } } S.tab = null;
         GM_deleteValue('jcCur');
         GM_setValue('jcResult', JSON.stringify({ id: c.job.id, ok: false, at: now(), err: c.submetendo ? 'parou durante o envio: conferir no e-mail se chegou antes de reenviar' : 'parou em ' + c.passo + ' (aba fechada?)' }));
       }
@@ -234,7 +277,29 @@
           const mf = arqs.find(a => a.nome === 'manifest.json'); if (!mf) continue; // envio ainda chegando
           const txt = await driveText(mf.id); if (!txt) { erro('não li o manifest ' + ev.nome); continue; }
           let m; try { m = JSON.parse(txt); } catch (e) { erro('manifest inválido ' + ev.nome); continue; }
-          const id = m.caixaId || (m.obraId + '__' + m.caixaNome);
+          const aoN = t => String(t || '').replace(/\((OBRIGAT[ÓO]RIA|EXISTENTE|OPCIONAL)\)/gi, '').trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, '_');
+          let o = S.obras.find(x => x.id === m.obraId), caixaNome = m.caixaNome, proj = null, ajuste = '';
+          const real = m.gps ? [+m.gps[0], +m.gps[1]] : null;
+          const caixasDe = (ob, tipo) => ob && ob.kmz ? (tipo === 'CTO' ? ob.kmz.cto || [] : tipo === 'CEO' ? ob.kmz.ceo || [] : [...(ob.kmz.cto || []), ...(ob.kmz.ceo || [])]) : [];
+          if (o) { const k = caixasDe(o).find(p => norm(p[2]) === norm(caixaNome)); if (k) proj = [+k[0], +k[1]]; }
+          // caixa fora do projeto: 1) existe outra caixa do mesmo tipo a até 30 m (talvez em outra obra)? usa ela
+          if (!proj && real && m.tipo !== 'RESERVA') {
+            let best = null;
+            for (const ob of S.obras) for (const p of caixasDe(ob, m.tipo)) { const d = dist([+p[0], +p[1]], real); if (d <= 30 && (!best || d < best.d)) best = { ob, p, d }; }
+            if (best) { ajuste = 'Técnico enviou como "' + m.caixaNome + '" na obra ' + m.obraId + '; GPS a ' + best.d + ' m da ' + best.p[2] + ' (' + best.ob.id + '): fotos colocadas nela'; o = best.ob; caixaNome = best.p[2]; proj = [+best.p[0], +best.p[1]]; }
+          }
+          // 2) senão, cadastra a caixa nova no projeto da obra escolhida, na coordenada do GPS (sai no as-built)
+          if (!proj && real && o && m.tipo !== 'RESERVA' && W.__jcCxAdd) {
+            const nome = String(m.caixaNome || '').replace(/^NOVA\d*\s+/i, '').trim() || '';
+            try {
+              const r = await W.__jcCxAdd(o.id, { tipo: m.tipo, nome, lon: real[0], lat: real[1], obs: 'Enviada pelo técnico ' + (m.tecnico || '') + ' em ' + new Date(m.recebidoEm || now()).toLocaleDateString('pt-BR') });
+              caixaNome = r.nome; proj = real; ajuste = 'Caixa fora do projeto: cadastrada no mapa da obra pelo GPS do técnico' + (r.existe ? ' (já existia)' : '');
+              log('caixa nova cadastrada ' + o.id + ' ' + caixaNome);
+            } catch (e) { erro('não consegui cadastrar a caixa nova ' + m.caixaNome + ': ' + (e.message || e)); }
+          }
+          if (o) m.obraId = o.id;
+          const id = ajuste ? (o.id + '__' + aoN(caixaNome)) : (m.caixaId || (m.obraId + '__' + m.caixaNome));
+          m.caixaNome = caixaNome;
           const ex = S.fotos.find(f => f.id === id);
           if (ex && ex.enviado) { feitos[ev.nome] = 'caixa já enviada'; log('envio ' + ev.nome + ': caixa ' + id + ' já estava enviada, não reenviei'); continue; }
           const nomes = SLOTS[m.tipo] || [];
@@ -245,20 +310,19 @@
             const a = await S.assets.upload(b);
             slots['f' + (i + 1)] = [{ id: a.id, orig: (m.tecnico || '') + ' - F' + (i + 1) + '.jpg', drive: did }];
           }
-          const o = S.obras.find(x => x.id === m.obraId);
-          let proj = null;
-          if (o && o.kmz) { const k = [...(o.kmz.cto || []), ...(o.kmz.ceo || [])].find(p => norm(p[2]) === norm(m.caixaNome)); if (k) proj = [+k[0], +k[1]]; }
-          const real = m.gps ? [+m.gps[0], +m.gps[1]] : null, gd = proj && real ? dist(proj, real) : null;
+          const gd = proj && real ? dist(proj, real) : null;
           const completa = nomes.length > 0 && nomes.every((n, i) => slots['f' + (i + 1)]);
           const recente = Date.now() - new Date(m.recebidoEm || now()).getTime() < 3 * 864e5;
-          const auto = completa && gd != null && gd <= 30 && recente;
+          const nova = /cadastrada no mapa/.test(ajuste);
+          const auto = completa && gd != null && gd <= 30 && recente && !nova;
           const t = now();
           await S.db.doc('fotos/' + id).set(Object.assign({}, ex || {}, {
             obraId: m.obraId, caixa: m.caixaNome, nome: m.caixaNome, tipo: m.tipo, slots, origem: 'tecnico', tecnico: m.tecnico || '', envioId: m.envioId || ev.nome,
             geoReal: real, geoProj: proj, geoDist: gd, geoFoto: 'GPS do app', geoEm: m.recebidoEm || t, atualizado: t,
             enviado: false, fila: auto, filaEm: auto ? t : '', roboAuto: auto,
-            roboNota: auto ? 'Fila automática: caixa completa e GPS a ' + gd + ' m do projeto' : !completa ? 'Faltam fotos' : gd == null ? 'Caixa não achada no KMZ: conferir' : !recente ? 'Envio antigo: conferir antes de enviar' : 'GPS a ' + gd + ' m do projeto (acima de 30 m): conferir'
+            roboNota: ajuste && !auto ? ajuste + (completa ? ': conferir e colocar na fila' : '; faltam fotos') : auto ? (ajuste ? ajuste + '. ' : '') + 'Fila automática: caixa completa e GPS a ' + gd + ' m do projeto' : !completa ? 'Faltam fotos' : gd == null ? 'Caixa não achada no KMZ: conferir' : !recente ? 'Envio antigo: conferir antes de enviar' : 'GPS a ' + gd + ' m do projeto (acima de 30 m): conferir'
           }));
+          if (o && ajuste) { await sleep(1500); o = S.obras.find(x => x.id === o.id) || o; }
           if (o) await S.db.doc('obras/' + o.id).update({ hist: [...(o.hist || []), { d: t, t: 'Fotos do técnico recebidas: ' + m.tipo + ' ' + m.caixaNome + (auto ? ' (enviando automático)' : ' (conferir)') }] });
           feitos[ev.nome] = t; log('importado ' + ev.nome + ' ' + id + (auto ? ' (fila automática)' : ' (conferir)'));
           setJ('jcEnvios', feitos); await sleep(800);
@@ -334,7 +398,10 @@
       for (let i = 0; i < 100 && !(W.claude && W.claude.use); i++) await sleep(300);
       if (!(W.claude && W.claude.use)) return;
       const u = await W.claude.use('user'); if (!u || !(u.isOwner() || u.canEdit())) return;
+      const bate = () => GM_setValue('jcVivo', Date.now()); bate(); setInterval(bate, 20000);
       S.db = await W.claude.use('db'); S.assets = await W.claude.use('assets'); if (!S.db) return;
+      const vivoDb = () => S.db.doc('config/roboVivo').set({ em: now(), ver: VER, tab: TAB, fila: fila().length, estado: S.estado || '' }).catch(() => { });
+      setTimeout(vivoDb, 5000); setInterval(vivoDb, 60000);
       const sub = (c, k) => S.db.collection(c).onSnapshot(s => { S[k] = s.docs.map(d => Object.assign({ id: d.id }, d.data())); ui(); }, () => { });
       sub('obras', 'obras'); sub('rotas', 'rotas'); sub('fotos', 'fotos');
       ui();
@@ -363,6 +430,14 @@
   const cur0 = getJ('jcCur', null);
   if (!cur0) return;
   if (!location.pathname.includes(cur0.job.kind === 'prod' ? FORM_PROD : FORM_FOTO)) return;
+  // cada aba do robô só trabalha no seu próprio envio; abas antigas se fecham
+  const MEU = cur0.job.id;
+  const hm = location.hash.match(/jcjob=([^&]+)/); if (hm) { try { sessionStorage.setItem('jcjob', decodeURIComponent(hm[1])); } catch (e) { } }
+  let minha = null; try { minha = sessionStorage.getItem('jcjob'); } catch (e) { }
+  if (!minha) return; // aba aberta à mão: o robô não mexe
+  if (minha !== MEU) { setTimeout(() => { try { window.close(); } catch (e) { } }, 300); return; }
+  const vivo = () => { const c = getJ('jcCur', null); return !!(c && c.job && c.job.id === MEU); };
+  sleep = ms => new Promise((r, j) => setTimeout(() => vivo() ? r() : j(new Error('__substituida')), ms));
 
   const txt = () => (document.body ? document.body.innerText : '');
   const pg = () => { const m = txt().match(/Página (\d+) de (\d+)/); return m ? +m[1] : 0; };
@@ -491,6 +566,6 @@
     if (!tag) { tag = document.createElement('div'); tag.style.cssText = 'position:fixed;top:8px;right:8px;z-index:999999;color:#111;font:600 13px sans-serif;padding:6px 10px;border-radius:6px;max-width:420px'; (document.body || document.documentElement).appendChild(tag); }
     tag.textContent = t; tag.style.background = cor || '#f28c28';
   }
-  aviso('🤖 Robô JC enviando… deixe esta aba aberta e visível até terminar');
-  passo().catch(e => { const st = getJ('jcCur', null); if (st) fim(st, false, e.message || String(e)); });
+  aviso('🤖 Robô JC enviando… deixe esta aba aberta até terminar (ela se fecha sozinha)');
+  passo().catch(e => { if (!vivo() || (e && e.message === '__substituida')) { try { window.close(); } catch (x) { } return; } const st = getJ('jcCur', null); if (st) fim(st, false, e.message || String(e)); });
 })();

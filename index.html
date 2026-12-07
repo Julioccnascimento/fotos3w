@@ -1,4 +1,4 @@
-<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1"><title>3W · Fotos de campo</title><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#13294b"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes">
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1"><title>GALT · Fotos de campo</title><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#13294b"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes">
 <style>
 :root{--navy:#13294b;--orange:#e8731a;--bg:#f3f5f9;--line:#d4dae3;--ok:#1f6b42;--bad:#b02a2a;--muted:#5b6780}
 *{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:var(--bg);color:#14213a}
@@ -34,7 +34,7 @@ select,input[type=text],textarea{width:100%;font-family:inherit;font-size:16px;p
 .big2{display:block;width:100%;margin-top:16px;padding:15px;border:0;border-radius:999px;background:var(--navy);color:#fff;font-size:16px;font-weight:800}.big2:disabled{background:#8794aa}
 #ver{position:fixed;inset:0;background:rgba(0,0,0,.9);display:none;align-items:center;justify-content:center;z-index:9}#ver img{max-width:100%;max-height:100%}
 </style></head><body>
-<header><b>3W · Fotos de campo</b><span>Envie as fotos da caixa direto para o escritório · funciona sem sinal</span></header>
+<header><b>GALT · Fotos de campo</b><span>Envie as fotos da caixa direto para o escritório · funciona sem sinal</span></header>
 <div id="filaBar" class="fila" hidden></div>
 <nav class="abas"><button type="button" data-aba="fotos" class="on">📷 Fotos</button><button type="button" data-aba="otdr">📈 Testes OTDR</button><button type="button" data-aba="arq">📁 Arquivos</button></nav>
 <main id="app">
@@ -66,8 +66,9 @@ select,input[type=text],textarea{width:100%;font-family:inherit;font-size:16px;p
 <label class="f">Ponta A (início do trecho)</label><select id="oA"></select><input type="text" id="oAo" placeholder="Nome da caixa" hidden style="margin-top:6px">
 <label class="f">Ponta B (fim do trecho)</label><select id="oB"></select><input type="text" id="oBo" placeholder="Nome da caixa" hidden style="margin-top:6px">
 <label class="f">Tipo do trecho</label><select id="oTipo"><option value="06">Sem anel (1 teste por fibra)</option><option value="anel">Em anel (ida e volta)</option></select>
-<label class="f">Arquivos do OTDR (PDF e .sor)</label><input type="file" id="oArq" multiple accept=".pdf,.sor,.json,application/pdf,application/octet-stream">
-<div id="oLista" class="note"></div>
+<label class="f">Fibras do cabo</label><select id="oFo"><option value="6">6 FO</option><option value="12">12 FO</option><option value="24">24 FO</option><option value="2">2 FO</option></select>
+<label class="f">Arquivos do OTDR (PDF e .sor) — pode escolher várias vezes, de pastas diferentes (ida e volta)</label><input type="file" id="oArq" multiple accept=".pdf,.sor,.json,application/pdf,application/octet-stream">
+<div id="oLista" class="note"></div><div id="oConta"></div>
 <label class="f">Observação (opcional)</label><textarea id="oObs" rows="2"></textarea>
 <div id="oMsg"></div>
 <button type="button" class="big2" id="oEnviar" disabled>Enviar testes</button>
@@ -172,8 +173,8 @@ var DIAS=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];function z(n){return(n<10?
 function carimbar(ctx,W,H,s){var u=Math.min(W,H)/100;ctx.save();ctx.textBaseline='alphabetic';
  var hB=u*40,g=ctx.createLinearGradient(0,H-hB,0,H);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(.35,'rgba(0,0,0,.45)');g.addColorStop(1,'rgba(0,0,0,.75)');ctx.fillStyle=g;ctx.fillRect(0,H-hB,W,hB);
  var bx=u*3,by=u*3,bw=u*24,bh=u*16;ctx.fillStyle='rgba(255,255,255,.55)';rr(ctx,bx,by,bw,bh,u*2.5);ctx.fill();
- ctx.fillStyle='#13294b';ctx.font='900 '+(u*9)+'px Arial, sans-serif';ctx.textAlign='center';ctx.fillText('3W',bx+bw/2,by+u*10);
- ctx.font='700 '+(u*2.6)+'px Arial, sans-serif';ctx.fillStyle='#e8731a';ctx.fillText('E N G E N H A R I A',bx+bw/2,by+u*13.8);
+ ctx.fillStyle='#13294b';ctx.font='900 '+(u*6)+'px Arial, sans-serif';ctx.textAlign='center';ctx.fillText('GALT',bx+bw/2,by+u*10);
+ ctx.font='700 '+(u*2.6)+'px Arial, sans-serif';ctx.fillStyle='#e8731a';ctx.fillText('N E T W O R K',bx+bw/2,by+u*13.8);
  ctx.textAlign='right';ctx.shadowColor='rgba(0,0,0,.8)';ctx.shadowBlur=u*.8;ctx.fillStyle='#ffd23f';ctx.font='800 '+(u*4.2)+'px Arial, sans-serif';ctx.fillText(s.caixa,W-u*3,u*7.5);
  ctx.fillStyle='#fff';ctx.font='600 '+(u*3)+'px Arial, sans-serif';ctx.fillText(s.obra+' · Foto '+s.n+'/'+s.tot,W-u*3,u*11.5);
  var d=s.data,x=u*3,yb=H-u*3;ctx.textAlign='left';
@@ -232,17 +233,19 @@ function filaBar(){filaLer().then(function(f){var el=$('filaBar');if(!f.length){
 el.dataset.teve='1';el.className='fila';el.hidden=false;
 el.innerHTML='📤 '+f.length+' envio'+(f.length>1?'s':'')+' guardado'+(f.length>1?'s':'')+' no celular'+(sincronizando?', enviando…':navigator.onLine?(ultimoErro?' (sinal fraco, tentando de novo)':''):', aguardando internet')+(sincronizando?'':'<button type="button" id="filaJa">Enviar agora</button>');
 var bj=$('filaJa');if(bj)bj.onclick=function(){ultimoErro='';sincronizar()}})}
+async function filaSalvaIt(it){var g=await filaLer();var i=-1;for(var q=0;q<g.length;q++)if(g[q].uid===it.uid){i=q;break}if(i>=0)g[i]=it;else g.unshift(it);await filaGravar(g)}
+async function filaTira(uid){var g=await filaLer();await filaGravar(g.filter(function(x){return x.uid!==uid}))}
 async function sincronizar(){if(sincronizando)return;if(!API||API.indexOf('http')!==0)return;sincronizando=true;filaBar();
 try{var f=await filaLer();
 while(f.length){var it=f[0];
- if(it.tipo==='otdr'){if(!it.envioId){it.envioId=await run('novoEnvioOtdr',{obraId:it.meta.obraId,a:it.meta.a,b:it.meta.b,tecnico:it.meta.tecnico,uid:it.uid});await filaGravar(f)}
-  for(var j=0;j<it.arqs.length;j++){var ak='a'+j;if(it.feitos[ak])continue;it.feitos[ak]=await run('salvarArquivoOtdr',it.envioId,it.arqs[j].b64,it.arqs[j].nome,it.arqs[j].mime);it.arqs[j].b64=null;await filaGravar(f);filaBar()}
-  it.meta.arquivos=it.arqs.map(function(x,j){return{nome:x.nome,id:it.feitos['a'+j]}});await run('finalizarOtdr',it.envioId,it.meta);f.shift();await filaGravar(f);continue}
- if(!it.envioId){it.envioId=await run('novoEnvio',{obraId:it.meta.obraId,caixaId:it.meta.caixaId,tecnico:it.meta.tecnico,uid:it.uid});await filaGravar(f)}
- for(var i=0;i<it.n;i++){var k='f'+(i+1);if(it.feitos[k])continue;it.feitos[k]=await run('salvarFoto',it.envioId,i+1,it.fotos[i],it.nomes[i]);it.fotos[i]=null;await filaGravar(f);filaBar()}
+ if(it.tipo==='otdr'){if(!it.envioId){it.envioId=await run('novoEnvioOtdr',{obraId:it.meta.obraId,a:it.meta.a,b:it.meta.b,tecnico:it.meta.tecnico,uid:it.uid});await filaSalvaIt(it)}
+  for(var j=0;j<it.arqs.length;j++){var ak='a'+j;if(it.feitos[ak])continue;it.feitos[ak]=await run('salvarArquivoOtdr',it.envioId,it.arqs[j].b64,it.arqs[j].nome,it.arqs[j].mime);it.arqs[j].b64=null;await filaSalvaIt(it);filaBar()}
+  it.meta.arquivos=it.arqs.map(function(x,j){return{nome:x.nome,id:it.feitos['a'+j]}});await run('finalizarOtdr',it.envioId,it.meta);await filaTira(it.uid);f=await filaLer();continue}
+ if(!it.envioId){it.envioId=await run('novoEnvio',{obraId:it.meta.obraId,caixaId:it.meta.caixaId,tecnico:it.meta.tecnico,uid:it.uid});await filaSalvaIt(it)}
+ for(var i=0;i<it.n;i++){var k='f'+(i+1);if(it.feitos[k])continue;it.feitos[k]=await run('salvarFoto',it.envioId,i+1,it.fotos[i],it.nomes[i]);it.fotos[i]=null;await filaSalvaIt(it);filaBar()}
  it.meta.slots=it.feitos;var r=await run('finalizar',it.envioId,it.meta);
  if(r&&r.enviadas)juntarEnv(r.enviadas);marcarEnvLocal(it.meta.caixaId,it.envioId);
- f.shift();await filaGravar(f)}
+ await filaTira(it.uid);f=await filaLer()}
  ultimoErro=''}
 catch(e){ultimoErro=String(e&&e.message||e)}
 finally{sincronizando=false;filaBar()}}
@@ -271,14 +274,23 @@ ligaCid($('oCid'),$('oObraBox'),$('oObra'),pontas);pontas();
 $('oA').onchange=function(){$('oAo').hidden=this.value!==OUTRA;oCheck()};$('oB').onchange=function(){$('oBo').hidden=this.value!==OUTRA;oCheck()};
 $('oAo').oninput=oCheck;$('oBo').oninput=oCheck;$('oTec').oninput=oCheck;
 function ponta(sel,txt){return sel.value===OUTRA?txt.value.trim().toUpperCase():sel.value}
-$('oArq').onchange=function(){var fs=[].slice.call(this.files);$('oLista').innerHTML=fs.length?fs.length+' arquivo(s): '+fs.map(function(f){return f.name.replace(/</g,'')}).join(', '):'';oCheck()};
-function oCheck(){var ok=obraDe($('oCid'),$('oObra'))&&ponta($('oA'),$('oAo'))&&ponta($('oB'),$('oBo'))&&$('oArq').files.length&&$('oTec').value.trim();$('oEnviar').disabled=!ok;return ok}
+var oSel=[];
+function oBase(n){return String(n).replace(/\.(sor\.json|sor\.pdf|json|pdf|sor)$/i,'').trim().toLowerCase()}
+function oEsperado(){var fo=+$('oFo').value||6,an=$('oTipo').value==='anel';return {testes:fo*(an?2:1),arquivos:fo*(an?2:1)*2}}
+function oLista(){var e=oEsperado(),bases={};oSel.forEach(function(f){var b=oBase(f.name);bases[b]=(bases[b]||0)+1});var nt=Math.max(Object.keys(bases).length,Math.ceil(oSel.length/2));
+$('oLista').innerHTML=oSel.length?oSel.map(function(f,i){return '<div style="display:flex;justify-content:space-between;gap:8px;padding:2px 0;border-bottom:1px solid #eee"><span>'+f.name.replace(/</g,'')+'</span><button type="button" data-orm="'+i+'" style="border:0;background:none;color:#b3261e;font-weight:700">✕</button></div>'}).join(''):'';
+var ok=oSel.length>=e.arquivos;$('oConta').innerHTML=oSel.length?'<div class="msg '+(ok?'ok':'bad')+'">'+oSel.length+' de '+e.arquivos+' arquivos ('+nt+' de '+e.testes+' testes'+($('oTipo').value==='anel'?', ida e volta':'')+')'+(ok?' ✓':' — faltam '+(e.arquivos-oSel.length)+'. Se o outro sentido está em outra pasta, toque em escolher arquivos de novo e adicione.')+'</div>':'';
+[].forEach.call($('oLista').querySelectorAll('[data-orm]'),function(b){b.onclick=function(){oSel.splice(+this.dataset.orm,1);oLista();oCheck()}})}
+$('oArq').onchange=function(){[].slice.call(this.files).forEach(function(f){if(!oSel.some(function(x){return x.name===f.name&&x.size===f.size&&x.lastModified===f.lastModified}))oSel.push(f)});this.value='';oLista();oCheck()};
+$('oFo').onchange=$('oTipo').onchange=function(){oLista();oCheck()};
+function oCheck(){var ok=obraDe($('oCid'),$('oObra'))&&ponta($('oA'),$('oAo'))&&ponta($('oB'),$('oBo'))&&oSel.length&&$('oTec').value.trim();$('oEnviar').disabled=!ok;return ok}
 $('oEnviar').onclick=async function(){if(!oCheck())return;var o=obraDe($('oCid'),$('oObra')),b=this;b.disabled=true;b.textContent='Guardando…';
 try{var tec=$('oTec').value.trim();try{localStorage.setItem('tec3w',tec)}catch(e){}
-var arqs=[];for(var f of [].slice.call($('oArq').files)){arqs.push({nome:f.name,mime:f.type||'application/octet-stream',b64:await b64De(f)})}
-var item={tipo:'otdr',uid:Date.now().toString(36)+Math.random().toString(36).slice(2,6),meta:{obraId:o.id,codigo:o.codigo,cidade:o.cidade,a:ponta($('oA'),$('oAo')),b:ponta($('oB'),$('oBo')),tipoTrecho:$('oTipo').value,tecnico:tec,obs:$('oObs').value.trim(),app:'v6'},arqs:arqs,envioId:null,feitos:{},criado:new Date().toISOString()};
+var esp=oEsperado();if(oSel.length<esp.arquivos&&!confirm('Você escolheu '+oSel.length+' de '+esp.arquivos+' arquivos esperados ('+($('oTipo').value==='anel'?'anel: ida e volta':'sem anel')+', '+$('oFo').value+' FO). Enviar mesmo assim?')){b.disabled=false;b.textContent='Enviar testes';return}
+var arqs=[],usados={};for(var f of oSel){var nm=f.name,k=nm.toLowerCase(),c=2;while(usados[k]){nm=f.name.replace(/(\.[^.]+(\.[^.]+)?)$/,' ('+c+')$1');k=nm.toLowerCase();c++}usados[k]=1;arqs.push({nome:nm,mime:f.type||'application/octet-stream',b64:await b64De(f)})}
+var item={tipo:'otdr',uid:Date.now().toString(36)+Math.random().toString(36).slice(2,6),meta:{obraId:o.id,codigo:o.codigo,cidade:o.cidade,a:ponta($('oA'),$('oAo')),b:ponta($('oB'),$('oBo')),tipoTrecho:$('oTipo').value,fo:+$('oFo').value,esperado:esp.arquivos,tecnico:tec,obs:$('oObs').value.trim(),app:'v7'},arqs:arqs,envioId:null,feitos:{},criado:new Date().toISOString()};
 var fl=await filaLer();fl.push(item);if(!(await filaGravar(fl)))throw new Error('o celular não deixou guardar (memória cheia?)');
-$('oArq').value='';$('oLista').textContent='';$('oObs').value='';$('oMsg').innerHTML='<div class="msg ok">Testes guardados ✓ '+item.meta.a+' → '+item.meta.b+'. Vão para o escritório sozinhos assim que tiver internet.</div>';
+$('oArq').value='';oSel=[];oLista();$('oObs').value='';$('oMsg').innerHTML='<div class="msg ok">Testes guardados ✓ '+item.meta.a+' → '+item.meta.b+'. Vão para o escritório sozinhos assim que tiver internet.</div>';
 filaBar();sincronizar()}catch(e){$('oMsg').innerHTML='<div class="msg bad">Não foi possível guardar: '+String(e&&e.message||e)+'</div>'}
 b.textContent='Enviar testes';oCheck()};
 
