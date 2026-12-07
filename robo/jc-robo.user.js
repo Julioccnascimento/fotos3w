@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         JC Robô de Envio – Obras Brisanet
 // @namespace    jc-engenharia
-// @version      1.5.5
+// @version      1.5.6
 // @updateURL    https://raw.githubusercontent.com/Julioccnascimento/fotos3w/main/robo/jc-robo.user.js
 // @downloadURL  https://raw.githubusercontent.com/Julioccnascimento/fotos3w/main/robo/jc-robo.user.js
 // @description  Envia sozinho os formulários de produção (RELATÓRIO DE MATERIAL) e de fotos CEO/CTO do painel de obras, puxa as fotos e os testes OTDR que o técnico manda pelo app.
@@ -25,7 +25,7 @@
 
 (function () {
   'use strict';
-  const VER = '1.5.5';
+  const VER = '1.5.6';
   const FORM_PROD = '1FAIpQLSdD0NVI7nhda_pWRitr6d81AP1vbQGe90T2bto8nVLSQuo_CA';
   const FORM_FOTO = '1FAIpQLScPZ4LTRqMnu0dxaV_6cANWTFa1c1C5UlgrrHpTXwT9m4PRAg';
   const FOTO_URL = 'https://docs.google.com/forms/d/e/' + FORM_FOTO + '/viewform?usp=pp_url';
@@ -341,6 +341,8 @@
         const po = raiz.find(e => e.pasta && e.nome === 'otdr'); if (!po) return; // nenhum teste enviado ainda
         const envios = await pasta(po.id); if (!envios) return;
         const feitos = getJ('jcOtdr', {});
+        // reprocessa envios que perderam arquivos na importação antiga (uma vez só)
+        for (const ev of ['20261207-181316-2yfp']) if (feitos[ev] && !GM_getValue('jcRefeito_' + ev)) { delete feitos[ev]; GM_setValue('jcRefeito_' + ev, now()); }
         for (const ev of envios.filter(e => e.pasta)) {
           if (feitos[ev.nome]) continue;
           const arqs = await pasta(ev.id); if (!arqs) continue;
@@ -356,7 +358,17 @@
           }
           if (!files.length) { erro('OTDR ' + ev.nome + ': não baixei os arquivos'); continue; }
           const info = 'Testes OTDR recebidos do técnico ' + (m.tecnico || '') + ': ' + m.a + ' → ' + m.b + ' (' + files.length + ' arquivo' + (files.length > 1 ? 's' : '') + ')' + (falhou ? ', ' + falhou + ' não baixado(s)' : '') + (m.obs ? '. Obs.: ' + m.obs : '');
-          await W.__jcOtdr(m.obraId, m.a, m.b, m.tipoTrecho, files, info);
+          // um envio pode trazer trechos diferentes (ex.: CTO X → CEO 1.0 e CTO X → CEO 2.0): separa pelo nome do arquivo
+          const chave = n => String(n).replace(/\.(sor\.json|sor\.pdf|json|pdf|sor)$/i, '').replace(/\s*\(\d+\)\s*$/, '').replace(/\s+(?:[ED]\s+)?F\s*\d+\s*$/i, '').trim();
+          const grupos = new Map(); for (const f of files) { const k = chave(f.name); if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(f); }
+          const caixas = [...((o.kmz || {}).ceo || []), ...((o.kmz || {}).cto || [])].map(c => String(c[2] || '').replace(/\s*\(.*$/, '').trim());
+          const nX = t => String(t || '').toUpperCase().replace(/\(.*?\)/g, '').replace(/[^A-Z0-9]/g, '');
+          const acha = t => caixas.find(c => nX(c) === nX(t)) || t;
+          const pontas = k => { const r = /^((?:CTO|CEO)\b.*?)\s+((?:CTO|CEO)\b.*)$/i.exec(k); return r ? [acha(r[1]), acha(r[2])] : null; };
+          const ps = [...grupos.keys()].map(pontas);
+          if (grupos.size > 1 && ps.every(Boolean) && new Set(ps.map(p => [p[0], p[1]].map(nX).sort().join('|'))).size > 1) {
+            for (const [k, fs] of grupos) { const [a, b] = pontas(k); await W.__jcOtdr(m.obraId, a, b, m.tipoTrecho, fs, info + ' · trecho ' + a + ' → ' + b + ' (separado pelo nome dos arquivos)'); await sleep(1500); }
+          } else await W.__jcOtdr(m.obraId, m.a, m.b, m.tipoTrecho, files, info);
           feitos[ev.nome] = now(); setJ('jcOtdr', feitos); log('OTDR importado ' + ev.nome + ' ' + m.obraId + ' ' + m.a + ' → ' + m.b);
           await sleep(1500);
         }
