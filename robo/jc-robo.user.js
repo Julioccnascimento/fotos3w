@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         JC Robô de Envio – Obras Brisanet
 // @namespace    jc-engenharia
-// @version      1.6.4
+// @version      1.6.5
 // @updateURL    https://raw.githubusercontent.com/Julioccnascimento/fotos3w/main/robo/jc-robo.user.js
 // @downloadURL  https://raw.githubusercontent.com/Julioccnascimento/fotos3w/main/robo/jc-robo.user.js
 // @description  Envia sozinho os formulários de produção (RELATÓRIO DE MATERIAL) e de fotos CEO/CTO do painel de obras, puxa as fotos e os testes OTDR que o técnico manda pelo app.
@@ -16,6 +16,7 @@
 // @grant        GM_openInTab
 // @grant        GM_xmlhttpRequest
 // @grant        unsafeWindow
+// @grant        GM_addElement
 // @connect      drive.google.com
 // @connect      drive.usercontent.google.com
 // @connect      docs.google.com
@@ -25,7 +26,7 @@
 
 (function () {
   'use strict';
-  const VER = '1.6.4';
+  const VER = '1.6.5';
   const FORM_PROD = '1FAIpQLSdD0NVI7nhda_pWRitr6d81AP1vbQGe90T2bto8nVLSQuo_CA';
   const FORM_FOTO = '1FAIpQLScPZ4LTRqMnu0dxaV_6cANWTFa1c1C5UlgrrHpTXwT9m4PRAg';
   const FOTO_URL = 'https://docs.google.com/forms/d/e/' + FORM_FOTO + '/viewform?usp=pp_url';
@@ -572,6 +573,8 @@
       const ck = [...document.querySelectorAll('[role=checkbox]')].find(x => /Registrar/i.test((x.getAttribute('aria-label') || '') + (x.innerText || '')));
       const UW = (typeof unsafeWindow !== 'undefined' && unsafeWindow) || window;
       const pck = () => [...UW.document.querySelectorAll('[role=checkbox]')].find(x => /Registrar/i.test((x.getAttribute('aria-label') || '') + (x.innerText || '')));
+      const clicaNaPagina = () => { try { const el = GM_addElement('script', { textContent: "(function(){var c=[].slice.call(document.querySelectorAll('[role=checkbox]')).find(function(x){return /Registrar/i.test((x.getAttribute('aria-label')||'')+(x.innerText||''))});if(c&&c.getAttribute('aria-checked')!=='true'){c.click();}})();" }); if (el && el.remove) el.remove(); } catch (e) { log('GM_addElement falhou: ' + e.message); } };
+      for (let q = 0; ck && q < 3 && pck().getAttribute('aria-checked') !== 'true'; q++) { clicaNaPagina(); await sleep(1200); }
       for (let q = 0; ck && q < 6 && pck().getAttribute('aria-checked') !== 'true'; q++) { const c = pck(); c.scrollIntoView({ block: 'center' }); if (q % 2 === 0) { c.click(); } else { const o = { bubbles: true, cancelable: true, view: UW }; for (const t of ['mousedown', 'mouseup', 'click']) c.dispatchEvent(new UW.MouseEvent(t, o)); } await sleep(1000); }
       if (ck && ck.getAttribute('aria-checked') !== 'true') return fim(st, false, 'não consegui marcar o e-mail na pág 1: nada foi enviado');
       return avancar(st);
