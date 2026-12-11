@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         JC Robô de Envio – Obras Brisanet
 // @namespace    jc-engenharia
-// @version      1.5.6
+// @version      1.5.7
 // @updateURL    https://raw.githubusercontent.com/Julioccnascimento/fotos3w/main/robo/jc-robo.user.js
 // @downloadURL  https://raw.githubusercontent.com/Julioccnascimento/fotos3w/main/robo/jc-robo.user.js
 // @description  Envia sozinho os formulários de produção (RELATÓRIO DE MATERIAL) e de fotos CEO/CTO do painel de obras, puxa as fotos e os testes OTDR que o técnico manda pelo app.
@@ -176,7 +176,7 @@
       const pre = curto(o) + '_' + cx.replace(/[^\w.-]+/g, '-');
       const files = [];
       for (let i = 0; i < I.ids.length; i++) files.push({ name: pre + '_F' + (i + 1) + '_' + I.nomes[i] + '.jpg', blob: await blobAsset(I.ids[i]).catch(async e => { const b = I.drives && I.drives[i] && await driveBlob(I.drives[i]); if (b) { log('foto F' + (i + 1) + ' baixada de novo do Drive'); return b; } throw e; }) });
-      return { id: 'foto:' + f.id + ':' + (f.envioId || f.filaEm || ''), kind: 'foto', url, tipo: f.tipo, expect: [o.codigo || '', cx].filter(Boolean), files };
+      return { id: 'foto:' + f.id + ':' + (f.envioId || f.filaEm || ''), kind: 'foto', url, tipo: f.tipo, expect: [o.codigo || '', cx].filter(Boolean), campos: [['Nome do Projeto', o.codigo || ''], ['Nomenclatura', cx], ['Geolocaliza', geo]], files };
     }
 
     async function despacha() {
@@ -461,6 +461,14 @@
   const save = st => { st.mov = Date.now(); setJ('jcCur', st); };
   const toque = () => { const c = getJ('jcCur', null); if (c) { c.mov = Date.now(); setJ('jcCur', c); } };
 
+  async function escreve(rotulo, valor) {
+    const li = [...document.querySelectorAll('[role=listitem]')].find(x => x.innerText.includes(rotulo)); if (!li) return false;
+    const inp = li.querySelector('input[type=text],input:not([type]),textarea'); if (!inp) return false;
+    if (inp.value === valor) return true;
+    inp.focus(); inp.select(); document.execCommand('selectAll'); document.execCommand('insertText', false, valor); await sleep(300);
+    if (inp.value !== valor) { const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(inp), 'value').set; set.call(inp, valor); inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); await sleep(300); }
+    inp.blur(); await sleep(200); return inp.value === valor;
+  }
   function fim(st, ok, err) {
     const r = { id: st.job.id, ok, err: err || '', at: now() };
     if (ok) { const d = getJ('jcDone', {}); d[st.job.id] = r.at; setJ('jcDone', d); }
@@ -484,7 +492,12 @@
     if (!hv()) throw new Error('não consegui marcar ' + (typeof v === 'function' ? 'Ir para próxima seção' : v));
     await sleep(500);
   }
-  function avancar(st) { save(st); const b = btn('Avançar'); if (!b) throw new Error('sem botão Avançar (pág ' + pg() + ')'); b.click(); }
+  async function avancar(st) {
+    save(st); const p0 = pg(), b = btn('Avançar'); if (!b) throw new Error('sem botão Avançar (pág ' + p0 + ')'); b.click();
+    for (let t = 0; t < 40; t++) { await sleep(500); if (pg() !== p0) return; }
+    const e = [...document.querySelectorAll('[role=alert]')].map(x => x.innerText.trim()).filter(Boolean).join(' / ');
+    fim(getJ('jcCur', st), false, 'não passou da pág ' + p0 + (e ? ' (' + e + ')' : '') + ': nada foi enviado');
+  }
 
   function picker() { // só a janela de upload que está por cima, nunca uma antiga escondida
     const d = document;
@@ -536,6 +549,7 @@
     if (st.n > 80) return fim(st, false, 'muitos passos sem terminar');
 
     if (p === 1) {
+      if (J.campos) for (const [r, v] of J.campos) { if (v && !(await escreve(r, v))) log('não consegui escrever ' + r); }
       const v = [...document.querySelectorAll('input,textarea')].map(i => i.value).join('|');
       const falta = (J.expect || []).find(e => !v.includes(e)) || (!st.limpou ? 'limpeza inicial' : '');
       if (falta) {
