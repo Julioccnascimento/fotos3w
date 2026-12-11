@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         JC Robô de Envio – Obras Brisanet
 // @namespace    jc-engenharia
-// @version      1.6.3
+// @version      1.6.4
 // @updateURL    https://raw.githubusercontent.com/Julioccnascimento/fotos3w/main/robo/jc-robo.user.js
 // @downloadURL  https://raw.githubusercontent.com/Julioccnascimento/fotos3w/main/robo/jc-robo.user.js
 // @description  Envia sozinho os formulários de produção (RELATÓRIO DE MATERIAL) e de fotos CEO/CTO do painel de obras, puxa as fotos e os testes OTDR que o técnico manda pelo app.
@@ -25,7 +25,7 @@
 
 (function () {
   'use strict';
-  const VER = '1.6.3';
+  const VER = '1.6.4';
   const FORM_PROD = '1FAIpQLSdD0NVI7nhda_pWRitr6d81AP1vbQGe90T2bto8nVLSQuo_CA';
   const FORM_FOTO = '1FAIpQLScPZ4LTRqMnu0dxaV_6cANWTFa1c1C5UlgrrHpTXwT9m4PRAg';
   const FOTO_URL = 'https://docs.google.com/forms/d/e/' + FORM_FOTO + '/viewform?usp=pp_url';
@@ -501,7 +501,7 @@
   }
 
   function picker() { // janela de upload aberta (iframe grande com input de arquivo), a mais recente
-    const fr = [...document.querySelectorAll('iframe')].filter(f => { const r = f.getBoundingClientRect(); return r.width > 300 && r.height > 300 && r.height < 3000; }).reverse();
+    const fr = [...document.querySelectorAll('iframe')].filter(f => { const r = f.getBoundingClientRect(); if (!(r.width > 300 && r.height > 300 && r.height < 3000)) return false; const el = document.elementFromPoint(Math.min(innerWidth - 1, r.left + r.width / 2), Math.min(innerHeight - 1, Math.max(0, r.top + 40))); return el === f; }).reverse(); // só a janela que está VISÍVEL por cima
     for (const f of fr) { try { const i = f.contentDocument.querySelector('input[type=file]'); if (i) return i; } catch (e) { } }
     return null;
   }
@@ -520,6 +520,7 @@
   }
   async function upload(idx, f) {
     await visivel();
+    { const c = getJ('jcCur', null); const t0 = c && c.inicio ? Date.parse(c.inicio) : 0; if (t0 && Date.now() - t0 > 20 * 60000) throw new Error('passou de 20 min tentando anexar: nada foi enviado'); }
     const atual = upItems()[idx];
     if (!atual) throw new Error('pergunta de anexo ' + (idx + 1) + ' não encontrada');
     if (nomesNo(atual).some(n => n !== f.name)) throw new Error('a pergunta ' + (idx + 1) + ' já tem outro arquivo anexado');
