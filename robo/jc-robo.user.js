@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         JC Robô de Envio – Obras Brisanet
 // @namespace    jc-engenharia
-// @version      1.5.8
+// @version      1.5.9
 // @updateURL    https://raw.githubusercontent.com/Julioccnascimento/fotos3w/main/robo/jc-robo.user.js
 // @downloadURL  https://raw.githubusercontent.com/Julioccnascimento/fotos3w/main/robo/jc-robo.user.js
 // @description  Envia sozinho os formulários de produção (RELATÓRIO DE MATERIAL) e de fotos CEO/CTO do painel de obras, puxa as fotos e os testes OTDR que o técnico manda pelo app.
@@ -25,7 +25,7 @@
 
 (function () {
   'use strict';
-  const VER = '1.5.8';
+  const VER = '1.5.9';
   const FORM_PROD = '1FAIpQLSdD0NVI7nhda_pWRitr6d81AP1vbQGe90T2bto8nVLSQuo_CA';
   const FORM_FOTO = '1FAIpQLScPZ4LTRqMnu0dxaV_6cANWTFa1c1C5UlgrrHpTXwT9m4PRAg';
   const FOTO_URL = 'https://docs.google.com/forms/d/e/' + FORM_FOTO + '/viewform?usp=pp_url';
@@ -205,7 +205,7 @@
       setJ('jcCur', st); log('enviando ' + job.id);
       S.last = 'Enviando: ' + (it.k === 'rota' ? it.d.de + ' → ' + it.d.ate : it.d.tipo + ' ' + (it.d.caixa || it.d.nome));
       if (S.tab && S.tab.close) { try { S.tab.close(); } catch (e) { } }
-      S.tab = GM_openInTab(job.url + '#jcjob=' + encodeURIComponent(job.id), { active: false, insert: true, setParent: true });
+      S.tab = GM_openInTab(job.url + '#jcjob=' + encodeURIComponent(job.id), { active: true, insert: true, setParent: true }); // aba em segundo plano não deixa o Google marcar a caixa de e-mail
       ui();
     }
     async function marcaErro(it, msg) {
