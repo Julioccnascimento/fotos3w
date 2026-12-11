@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         JC Robô de Envio – Obras Brisanet
 // @namespace    jc-engenharia
-// @version      1.5.9
+// @version      1.6.0
 // @updateURL    https://raw.githubusercontent.com/Julioccnascimento/fotos3w/main/robo/jc-robo.user.js
 // @downloadURL  https://raw.githubusercontent.com/Julioccnascimento/fotos3w/main/robo/jc-robo.user.js
 // @description  Envia sozinho os formulários de produção (RELATÓRIO DE MATERIAL) e de fotos CEO/CTO do painel de obras, puxa as fotos e os testes OTDR que o técnico manda pelo app.
@@ -25,7 +25,7 @@
 
 (function () {
   'use strict';
-  const VER = '1.5.9';
+  const VER = '1.6.0';
   const FORM_PROD = '1FAIpQLSdD0NVI7nhda_pWRitr6d81AP1vbQGe90T2bto8nVLSQuo_CA';
   const FORM_FOTO = '1FAIpQLScPZ4LTRqMnu0dxaV_6cANWTFa1c1C5UlgrrHpTXwT9m4PRAg';
   const FOTO_URL = 'https://docs.google.com/forms/d/e/' + FORM_FOTO + '/viewform?usp=pp_url';
@@ -511,8 +511,17 @@
     .filter(li => !(li.parentElement && li.parentElement.closest('[role=listitem]')));
 
   const nomesNo = li => (li.innerText.match(/[\w.-]+\.jpe?g/gi) || []);
+  async function visivel() { // o Google só anexa com a aba na frente: espera o Julio voltar nela
+    if (document.visibilityState !== 'hidden') return;
+    const t0 = document.title; aviso('🤖 Robô JC: deixe ESTA aba na frente para anexar as fotos', '#ffd33d');
+    for (let w = 0; w < 1200 && document.visibilityState === 'hidden'; w++) { document.title = w % 2 ? '⚠ ROBÔ: abra esta aba' : t0; toque(); await sleep(500); }
+    document.title = t0; aviso('🤖 Robô JC enviando… deixe esta aba aberta até terminar (ela se fecha sozinha)');
+    if (document.visibilityState === 'hidden') throw new Error('a aba do formulário ficou escondida 10 min: nada foi enviado');
+    await sleep(1500);
+  }
   async function upload(idx, f) {
     for (let tr = 0; tr < 5; tr++) {
+      await visivel();
       const atual = upItems()[idx];
       if (atual && nomesNo(atual).some(n => n !== f.name)) throw new Error('a pergunta ' + (idx + 1) + ' já tem outro arquivo anexado');
       const li = upItems()[idx]; if (!li) throw new Error('pergunta de anexo ' + (idx + 1) + ' não encontrada');
