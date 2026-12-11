@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         JC Robô de Envio – Obras Brisanet
 // @namespace    jc-engenharia
-// @version      1.6.0
+// @version      1.6.1
 // @updateURL    https://raw.githubusercontent.com/Julioccnascimento/fotos3w/main/robo/jc-robo.user.js
 // @downloadURL  https://raw.githubusercontent.com/Julioccnascimento/fotos3w/main/robo/jc-robo.user.js
 // @description  Envia sozinho os formulários de produção (RELATÓRIO DE MATERIAL) e de fotos CEO/CTO do painel de obras, puxa as fotos e os testes OTDR que o técnico manda pelo app.
@@ -25,7 +25,7 @@
 
 (function () {
   'use strict';
-  const VER = '1.6.0';
+  const VER = '1.6.1';
   const FORM_PROD = '1FAIpQLSdD0NVI7nhda_pWRitr6d81AP1vbQGe90T2bto8nVLSQuo_CA';
   const FORM_FOTO = '1FAIpQLScPZ4LTRqMnu0dxaV_6cANWTFa1c1C5UlgrrHpTXwT9m4PRAg';
   const FOTO_URL = 'https://docs.google.com/forms/d/e/' + FORM_FOTO + '/viewform?usp=pp_url';
@@ -500,11 +500,10 @@
     fim(getJ('jcCur', st), false, 'não passou da pág ' + p0 + (e ? ' (' + e + ')' : '') + ': nada foi enviado');
   }
 
-  function picker() { // só a janela de upload que está por cima, nunca uma antiga escondida
-    const d = document;
-    const el = d.elementFromPoint(d.documentElement.clientWidth / 2, d.documentElement.clientHeight / 2);
-    if (!el || el.tagName !== 'IFRAME') return null;
-    try { return el.contentDocument.querySelector('input[type=file]'); } catch (e) { return null; }
+  function picker() { // janela de upload aberta (iframe grande com input de arquivo), a mais recente
+    const fr = [...document.querySelectorAll('iframe')].filter(f => { const r = f.getBoundingClientRect(); return r.width > 300 && r.height > 300 && r.height < 3000; }).reverse();
+    for (const f of fr) { try { const i = f.contentDocument.querySelector('input[type=file]'); if (i) return i; } catch (e) { } }
+    return null;
   }
   const upItems = () => [...document.querySelectorAll('[role=listitem]')]
     .filter(li => /Faça upload de até/.test(li.innerText) || [...li.querySelectorAll('[role=button]')].some(b => /Adicionar arquivo/.test(b.innerText)))
@@ -520,22 +519,22 @@
     await sleep(1500);
   }
   async function upload(idx, f) {
-    for (let tr = 0; tr < 5; tr++) {
-      await visivel();
-      const atual = upItems()[idx];
-      if (atual && nomesNo(atual).some(n => n !== f.name)) throw new Error('a pergunta ' + (idx + 1) + ' já tem outro arquivo anexado');
-      const li = upItems()[idx]; if (!li) throw new Error('pergunta de anexo ' + (idx + 1) + ' não encontrada');
-      if (li.innerText.includes(f.name)) return;
-      const b = [...li.querySelectorAll('[role=button]')].find(x => /Adicionar arquivo/.test(x.innerText));
-      if (!b) throw new Error('sem botão Adicionar arquivo na pergunta ' + (idx + 1));
-      b.click(); toque();
-      let inp = null; for (let w = 0; w < 30 && !inp; w++) { await sleep(500); inp = picker(); }
-      if (inp) await sleep(1500), inp = picker(); if (!inp) { log('anexo ' + (idx + 1) + ': janela de upload não abriu (tentativa ' + (tr + 1) + ')'); await sleep(2000); continue; }
+    await visivel();
+    const atual = upItems()[idx];
+    if (!atual) throw new Error('pergunta de anexo ' + (idx + 1) + ' não encontrada');
+    if (nomesNo(atual).some(n => n !== f.name)) throw new Error('a pergunta ' + (idx + 1) + ' já tem outro arquivo anexado');
+    if (atual.innerText.includes(f.name)) return;
+    if (!picker()) { const b = [...atual.querySelectorAll('[role=button]')].find(x => /Adicionar arquivo/.test(x.innerText)); if (!b) throw new Error('sem botão Adicionar arquivo na pergunta ' + (idx + 1)); b.click(); toque(); }
+    const buf = await b64ToBlob(f.b64).arrayBuffer();
+    for (let tr = 0; tr < 10; tr++) { // a janela do Google às vezes ignora o 1º arquivo: coloca de novo na MESMA janela
+      let inp = null; for (let w = 0; w < 40 && !inp; w++) { await sleep(500); inp = picker(); if (upItems()[idx].innerText.includes(f.name)) return; }
+      if (!inp) { for (let t = 0; t < 60; t++) { await sleep(500); if (upItems()[idx].innerText.includes(f.name)) return; } throw new Error('janela de anexo não abriu (F' + (idx + 1) + ')'); }
+      await sleep(3000);
       const PW = inp.ownerDocument.defaultView, dt = new PW.DataTransfer();
-      dt.items.add(new PW.File([b64ToBlob(f.b64)], f.name, { type: 'image/jpeg' }));
-      inp.files = dt.files; inp.dispatchEvent(new PW.Event('change', { bubbles: true }));
-      for (let t = 0; t < 120; t++) { await sleep(500); if (t % 10 === 0) toque(); const l2 = upItems()[idx]; if (l2 && l2.innerText.includes(f.name) && !picker()) return; }
-      log('anexo ' + (idx + 1) + ' não confirmou (tentativa ' + (tr + 1) + ')' + (document.visibilityState === 'hidden' ? ' - a aba estava escondida' : ''));
+      dt.items.add(new PW.File([new PW.Uint8Array(buf)], f.name, { type: 'image/jpeg' }));
+      inp.files = dt.files; inp.dispatchEvent(new PW.Event('input', { bubbles: true })); inp.dispatchEvent(new PW.Event('change', { bubbles: true }));
+      for (let t = 0; t < 40; t++) { await sleep(500); if (t % 10 === 0) toque(); if (upItems()[idx].innerText.includes(f.name)) return; }
+      log('anexo ' + (idx + 1) + ' ainda não entrou, colocando de novo (' + (tr + 1) + ')');
     }
     throw new Error('não consegui anexar ' + f.name);
   }
