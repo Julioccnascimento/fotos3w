@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         JC Robô de Envio – Obras Brisanet
 // @namespace    jc-engenharia
-// @version      1.5.7
+// @version      1.5.8
 // @updateURL    https://raw.githubusercontent.com/Julioccnascimento/fotos3w/main/robo/jc-robo.user.js
 // @downloadURL  https://raw.githubusercontent.com/Julioccnascimento/fotos3w/main/robo/jc-robo.user.js
 // @description  Envia sozinho os formulários de produção (RELATÓRIO DE MATERIAL) e de fotos CEO/CTO do painel de obras, puxa as fotos e os testes OTDR que o técnico manda pelo app.
@@ -25,7 +25,7 @@
 
 (function () {
   'use strict';
-  const VER = '1.5.6';
+  const VER = '1.5.8';
   const FORM_PROD = '1FAIpQLSdD0NVI7nhda_pWRitr6d81AP1vbQGe90T2bto8nVLSQuo_CA';
   const FORM_FOTO = '1FAIpQLScPZ4LTRqMnu0dxaV_6cANWTFa1c1C5UlgrrHpTXwT9m4PRAg';
   const FOTO_URL = 'https://docs.google.com/forms/d/e/' + FORM_FOTO + '/viewform?usp=pp_url';
@@ -467,6 +467,7 @@
     if (inp.value === valor) return true;
     inp.focus(); inp.select(); document.execCommand('selectAll'); document.execCommand('insertText', false, valor); await sleep(300);
     if (inp.value !== valor) { const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(inp), 'value').set; set.call(inp, valor); inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); await sleep(300); }
+    const hi = li.querySelector('input[type=hidden][name^=entry]:not([name$=_sentinel])'); if (hi && hi.value !== valor) hi.value = valor;
     inp.blur(); await sleep(200); return inp.value === valor;
   }
   function fim(st, ok, err) {
@@ -495,7 +496,7 @@
   async function avancar(st) {
     save(st); const p0 = pg(), b = btn('Avançar'); if (!b) throw new Error('sem botão Avançar (pág ' + p0 + ')'); b.click();
     for (let t = 0; t < 40; t++) { await sleep(500); if (pg() !== p0) return; }
-    const e = [...document.querySelectorAll('[role=alert]')].map(x => x.innerText.trim()).filter(Boolean).join(' / ');
+    const e = [...document.querySelectorAll('[role=alert]')].filter(x => x.innerText.trim()).map(x => { const li = x.closest('[role=listitem]'); return (li ? li.innerText.split('\n')[0].replace('*', '').trim() + ': ' : '') + x.innerText.trim(); }).join(' / ');
     fim(getJ('jcCur', st), false, 'não passou da pág ' + p0 + (e ? ' (' + e + ')' : '') + ': nada foi enviado');
   }
 
@@ -560,7 +561,8 @@
         location.href = J.url; return;
       }
       const ck = [...document.querySelectorAll('[role=checkbox]')].find(x => /Registrar/i.test((x.getAttribute('aria-label') || '') + (x.innerText || '')));
-      if (ck && ck.getAttribute('aria-checked') !== 'true') { ck.click(); await sleep(800); }
+      for (let q = 0; ck && q < 4 && ck.getAttribute('aria-checked') !== 'true'; q++) { ck.click(); await sleep(800); }
+      if (ck && ck.getAttribute('aria-checked') !== 'true') return fim(st, false, 'não consegui marcar o e-mail na pág 1: nada foi enviado');
       return avancar(st);
     }
     if (J.kind === 'prod') {
