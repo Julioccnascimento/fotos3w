@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         JC Robô de Envio – Obras Brisanet
 // @namespace    jc-engenharia
-// @version      1.6.1
+// @version      1.6.2
 // @updateURL    https://raw.githubusercontent.com/Julioccnascimento/fotos3w/main/robo/jc-robo.user.js
 // @downloadURL  https://raw.githubusercontent.com/Julioccnascimento/fotos3w/main/robo/jc-robo.user.js
 // @description  Envia sozinho os formulários de produção (RELATÓRIO DE MATERIAL) e de fotos CEO/CTO do painel de obras, puxa as fotos e os testes OTDR que o técnico manda pelo app.
@@ -25,7 +25,7 @@
 
 (function () {
   'use strict';
-  const VER = '1.6.1';
+  const VER = '1.6.2';
   const FORM_PROD = '1FAIpQLSdD0NVI7nhda_pWRitr6d81AP1vbQGe90T2bto8nVLSQuo_CA';
   const FORM_FOTO = '1FAIpQLScPZ4LTRqMnu0dxaV_6cANWTFa1c1C5UlgrrHpTXwT9m4PRAg';
   const FOTO_URL = 'https://docs.google.com/forms/d/e/' + FORM_FOTO + '/viewform?usp=pp_url';
@@ -560,7 +560,7 @@
     if (p === 1) {
       if (J.campos) for (const [r, v] of J.campos) { if (v && !(await escreve(r, v))) log('não consegui escrever ' + r); }
       const v = [...document.querySelectorAll('input,textarea')].map(i => i.value).join('|');
-      const falta = (J.expect || []).find(e => !v.includes(e)) || (!st.limpou ? 'limpeza inicial' : '');
+      const falta = (J.expect || []).find(e => !v.includes(e)) || '';
       if (falta) {
         if ((st.limpou || 0) >= 2) return fim(st, false, 'dados pré-preenchidos não conferem (' + falta + ')');
         st.limpou = (st.limpou || 0) + 1; st.recarregar = true; save(st);
@@ -569,7 +569,7 @@
         location.href = J.url; return;
       }
       const ck = [...document.querySelectorAll('[role=checkbox]')].find(x => /Registrar/i.test((x.getAttribute('aria-label') || '') + (x.innerText || '')));
-      for (let q = 0; ck && q < 4 && ck.getAttribute('aria-checked') !== 'true'; q++) { ck.click(); await sleep(800); }
+      for (let q = 0; ck && q < 6 && ck.getAttribute('aria-checked') !== 'true'; q++) { ck.scrollIntoView({ block: 'center' }); const o = { bubbles: true, cancelable: true, view: window }; if (q % 2) { ck.dispatchEvent(new MouseEvent('mousedown', o)); ck.dispatchEvent(new MouseEvent('mouseup', o)); ck.dispatchEvent(new MouseEvent('click', o)); } else { ck.focus(); ck.click(); } await sleep(1000); if (ck.getAttribute('aria-checked') !== 'true' && q === 3) { ck.focus(); ck.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', code: 'Space', keyCode: 32, bubbles: true })); ck.dispatchEvent(new KeyboardEvent('keyup', { key: ' ', code: 'Space', keyCode: 32, bubbles: true })); await sleep(1000); } }
       if (ck && ck.getAttribute('aria-checked') !== 'true') return fim(st, false, 'não consegui marcar o e-mail na pág 1: nada foi enviado');
       return avancar(st);
     }
