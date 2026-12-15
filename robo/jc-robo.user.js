@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         JC Robô de Envio – Obras Brisanet
 // @namespace    jc-engenharia
-// @version      1.6.7
+// @version      1.6.8
 // @updateURL    https://raw.githubusercontent.com/Julioccnascimento/fotos3w/main/robo/jc-robo.user.js
 // @downloadURL  https://raw.githubusercontent.com/Julioccnascimento/fotos3w/main/robo/jc-robo.user.js
 // @description  Envia sozinho os formulários de produção (RELATÓRIO DE MATERIAL) e de fotos CEO/CTO do painel de obras, puxa as fotos e os testes OTDR que o técnico manda pelo app.
@@ -26,7 +26,7 @@
 
 (function () {
   'use strict';
-  const VER = '1.6.7';
+  const VER = '1.6.8';
   const FORM_PROD = '1FAIpQLSdD0NVI7nhda_pWRitr6d81AP1vbQGe90T2bto8nVLSQuo_CA';
   const FORM_FOTO = '1FAIpQLScPZ4LTRqMnu0dxaV_6cANWTFa1c1C5UlgrrHpTXwT9m4PRAg';
   const FOTO_URL = 'https://docs.google.com/forms/d/e/' + FORM_FOTO + '/viewform?usp=pp_url';
@@ -530,7 +530,17 @@
     const buf = await b64ToBlob(f.b64).arrayBuffer();
     for (let tr = 0; tr < 10; tr++) { // a janela do Google às vezes ignora o 1º arquivo: coloca de novo na MESMA janela
       let inp = null; for (let w = 0; w < 40 && !inp; w++) { await sleep(500); inp = picker(); if (upItems()[idx].innerText.includes(f.name)) return; }
-      if (!inp) { for (let t = 0; t < 60; t++) { await sleep(500); if (upItems()[idx].innerText.includes(f.name)) return; } throw new Error('janela de anexo não abriu (F' + (idx + 1) + ')'); }
+      if (!inp) { // a janela não abriu (aba saiu da frente ou o Google ignorou o clique): espera a aba e clica de novo, até 4x
+        for (let ab = 0; ab < 4 && !inp; ab++) {
+          if (upItems()[idx].innerText.includes(f.name)) return;
+          await visivel();
+          const b2 = [...upItems()[idx].querySelectorAll('[role=button]')].find(x => /Adicionar arquivo/.test(x.innerText));
+          log('janela de anexo não abriu (F' + (idx + 1) + '), clicando de novo (' + (ab + 1) + ')');
+          if (b2) { b2.scrollIntoView({ block: 'center' }); b2.click(); toque(); }
+          for (let w = 0; w < 30 && !inp; w++) { await sleep(500); inp = picker(); if (upItems()[idx].innerText.includes(f.name)) return; }
+        }
+        if (!inp) throw new Error('janela de anexo não abriu (F' + (idx + 1) + ') mesmo clicando 4x: nada foi enviado');
+      }
       await sleep(3000);
       const PW = inp.ownerDocument.defaultView, dt = new PW.DataTransfer();
       dt.items.add(new PW.File([new PW.Uint8Array(buf)], f.name, { type: 'image/jpeg' }));
