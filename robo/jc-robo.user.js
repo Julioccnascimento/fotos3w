@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         JC Robô de Envio – Obras Brisanet
 // @namespace    jc-engenharia
-// @version      1.6.6
+// @version      1.6.7
 // @updateURL    https://raw.githubusercontent.com/Julioccnascimento/fotos3w/main/robo/jc-robo.user.js
 // @downloadURL  https://raw.githubusercontent.com/Julioccnascimento/fotos3w/main/robo/jc-robo.user.js
 // @description  Envia sozinho os formulários de produção (RELATÓRIO DE MATERIAL) e de fotos CEO/CTO do painel de obras, puxa as fotos e os testes OTDR que o técnico manda pelo app.
@@ -26,7 +26,7 @@
 
 (function () {
   'use strict';
-  const VER = '1.6.6';
+  const VER = '1.6.7';
   const FORM_PROD = '1FAIpQLSdD0NVI7nhda_pWRitr6d81AP1vbQGe90T2bto8nVLSQuo_CA';
   const FORM_FOTO = '1FAIpQLScPZ4LTRqMnu0dxaV_6cANWTFa1c1C5UlgrrHpTXwT9m4PRAg';
   const FOTO_URL = 'https://docs.google.com/forms/d/e/' + FORM_FOTO + '/viewform?usp=pp_url';
@@ -567,6 +567,7 @@
     log(J.id.split(':').slice(0, 2).join(':') + ' pág ' + p);
     if (st.n > 80) return fim(st, false, 'muitos passos sem terminar');
 
+    await visivel(); // o Google só aceita os cliques (e-mail, CTO/CEO, anexos) com a aba na frente
     if (p === 1) {
       if (J.campos) for (const [r, v] of J.campos) { if (v && !(await escreve(r, v))) log('não consegui escrever ' + r); }
       const v = [...document.querySelectorAll('input,textarea')].map(i => i.value).join('|');
@@ -585,7 +586,7 @@
       for (let q = 0; ck && q < 3 && pck().getAttribute('aria-checked') !== 'true'; q++) { clicaNaPagina(); await sleep(1200); }
       for (let q = 0; ck && q < 6 && pck().getAttribute('aria-checked') !== 'true'; q++) { const c = pck(); c.scrollIntoView({ block: 'center' }); if (q % 2 === 0) { c.click(); } else { const o = { bubbles: true, cancelable: true, view: UW }; for (const t of ['mousedown', 'mouseup', 'click']) c.dispatchEvent(new UW.MouseEvent(t, o)); } await sleep(1000); }
       for (let q = 0; ck && q < 8 && !(pck() && pck().getAttribute('aria-checked') === 'true'); q++) await sleep(500); // o Google redesenha a caixa: confere a atual, não a antiga
-      if (ck && !(pck() && pck().getAttribute('aria-checked') === 'true')) return limparRascunho(st, 'não consegui marcar o e-mail na pág 1');
+      if (ck && !(pck() && pck().getAttribute('aria-checked') === 'true')) return fim(st, false, 'não consegui marcar o e-mail na pág 1 (a aba do formulário precisa ficar na frente): nada foi enviado');
       return avancar(st);
     }
     if (J.kind === 'prod') {
