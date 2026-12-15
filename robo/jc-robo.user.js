@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         JC Robô de Envio – Obras Brisanet
 // @namespace    jc-engenharia
-// @version      1.6.5
+// @version      1.6.6
 // @updateURL    https://raw.githubusercontent.com/Julioccnascimento/fotos3w/main/robo/jc-robo.user.js
 // @downloadURL  https://raw.githubusercontent.com/Julioccnascimento/fotos3w/main/robo/jc-robo.user.js
 // @description  Envia sozinho os formulários de produção (RELATÓRIO DE MATERIAL) e de fotos CEO/CTO do painel de obras, puxa as fotos e os testes OTDR que o técnico manda pelo app.
@@ -26,7 +26,7 @@
 
 (function () {
   'use strict';
-  const VER = '1.6.5';
+  const VER = '1.6.6';
   const FORM_PROD = '1FAIpQLSdD0NVI7nhda_pWRitr6d81AP1vbQGe90T2bto8nVLSQuo_CA';
   const FORM_FOTO = '1FAIpQLScPZ4LTRqMnu0dxaV_6cANWTFa1c1C5UlgrrHpTXwT9m4PRAg';
   const FOTO_URL = 'https://docs.google.com/forms/d/e/' + FORM_FOTO + '/viewform?usp=pp_url';
@@ -524,7 +524,7 @@
     { const c = getJ('jcCur', null); const t0 = c && c.inicio ? Date.parse(c.inicio) : 0; if (t0 && Date.now() - t0 > 20 * 60000) throw new Error('passou de 20 min tentando anexar: nada foi enviado'); }
     const atual = upItems()[idx];
     if (!atual) throw new Error('pergunta de anexo ' + (idx + 1) + ' não encontrada');
-    if (nomesNo(atual).some(n => n !== f.name)) throw new Error('a pergunta ' + (idx + 1) + ' já tem outro arquivo anexado');
+    if (nomesNo(atual).some(n => n !== f.name)) { const st0 = getJ('jcCur', null); if (st0) await limparRascunho(st0, 'a pergunta ' + (idx + 1) + ' já tinha outro arquivo anexado'); throw new Error('a pergunta ' + (idx + 1) + ' já tem outro arquivo anexado'); }
     if (atual.innerText.includes(f.name)) return;
     if (!picker()) { const b = [...atual.querySelectorAll('[role=button]')].find(x => /Adicionar arquivo/.test(x.innerText)); if (!b) throw new Error('sem botão Adicionar arquivo na pergunta ' + (idx + 1)); b.click(); toque(); }
     const buf = await b64ToBlob(f.b64).arrayBuffer();
@@ -539,6 +539,14 @@
       log('anexo ' + (idx + 1) + ' ainda não entrou, colocando de novo (' + (tr + 1) + ')');
     }
     throw new Error('não consegui anexar ' + f.name);
+  }
+
+  async function limparRascunho(st, motivo) { // apaga o rascunho salvo pelo Google e recomeça do zero
+    if ((st.limpou || 0) >= 2) return fim(st, false, motivo + ' (rascunho não saiu nem limpando o formulário)');
+    st.limpou = (st.limpou || 0) + 1; st.recarregar = true; save(st);
+    log('limpando rascunho do formulário (' + motivo + ')');
+    const lb = btn('Limpar formulário'); if (lb) { lb.click(); await sleep(1500); const d = [...document.querySelectorAll('[role=dialog] [role=button],[role=alertdialog] [role=button]')].find(x => /Limpar formulário/i.test(x.innerText)); if (d) { d.click(); await sleep(2500); } }
+    location.href = st.job.url; throw new Error('__recarregando');
   }
 
   async function enviar(st) {
@@ -576,7 +584,8 @@
       const clicaNaPagina = () => { try { const el = GM_addElement('script', { textContent: "(function(){var c=[].slice.call(document.querySelectorAll('[role=checkbox]')).find(function(x){return /Registrar/i.test((x.getAttribute('aria-label')||'')+(x.innerText||''))});if(c&&c.getAttribute('aria-checked')!=='true'){c.click();}})();" }); if (el && el.remove) el.remove(); } catch (e) { log('GM_addElement falhou: ' + e.message); } };
       for (let q = 0; ck && q < 3 && pck().getAttribute('aria-checked') !== 'true'; q++) { clicaNaPagina(); await sleep(1200); }
       for (let q = 0; ck && q < 6 && pck().getAttribute('aria-checked') !== 'true'; q++) { const c = pck(); c.scrollIntoView({ block: 'center' }); if (q % 2 === 0) { c.click(); } else { const o = { bubbles: true, cancelable: true, view: UW }; for (const t of ['mousedown', 'mouseup', 'click']) c.dispatchEvent(new UW.MouseEvent(t, o)); } await sleep(1000); }
-      if (ck && ck.getAttribute('aria-checked') !== 'true') return fim(st, false, 'não consegui marcar o e-mail na pág 1: nada foi enviado');
+      for (let q = 0; ck && q < 8 && !(pck() && pck().getAttribute('aria-checked') === 'true'); q++) await sleep(500); // o Google redesenha a caixa: confere a atual, não a antiga
+      if (ck && !(pck() && pck().getAttribute('aria-checked') === 'true')) return limparRascunho(st, 'não consegui marcar o e-mail na pág 1');
       return avancar(st);
     }
     if (J.kind === 'prod') {
@@ -609,5 +618,5 @@
     tag.textContent = t; tag.style.background = cor || '#f28c28';
   }
   aviso('🤖 Robô JC enviando… deixe esta aba aberta até terminar (ela se fecha sozinha)');
-  passo().catch(e => { if (!vivo() || (e && e.message === '__substituida')) { try { window.close(); } catch (x) { } return; } const st = getJ('jcCur', null); if (st) fim(st, false, e.message || String(e)); });
+  passo().catch(e => { if (e && e.message === '__recarregando') return; if (!vivo() || (e && e.message === '__substituida')) { try { window.close(); } catch (x) { } return; } const st = getJ('jcCur', null); if (st) fim(st, false, e.message || String(e)); });
 })();
