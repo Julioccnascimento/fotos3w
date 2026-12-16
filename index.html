@@ -149,7 +149,7 @@ $('cidAuto').textContent='📍 Cidade escolhida '+via+': '+alvo+'. Se estiver er
 $('cx').onchange=function(ev){if(ev&&ev.isTrusted&&Object.keys(fotos).length&&!confirm('Trocar de caixa apaga as fotos já tiradas. Continuar?')){this.value=this.dataset.ant||'';return}this.dataset.ant=this.value;fotos={};render();salvar()};
 $('novaTipo').onchange=function(){if(Object.keys(fotos).length&&!confirm('Trocar o tipo apaga as fotos já tiradas. Continuar?')){this.value=this.dataset.ant||'CEO';return}this.dataset.ant=this.value;fotos={};render();salvar()};
 $('novaNome').oninput=function(){render();salvar()};
-$('tec').oninput=function(){salvar()};$('obs').oninput=function(){salvar()};
+$('tec').oninput=function(){$('tec').style.border='';salvar()};$('obs').oninput=function(){salvar()};
 function cxAtual(){var o=obraAtual();if(!o||$('cx').value==='')return null;
 if($('cx').value===NOVA){var nome=$('novaNome').value.trim().toUpperCase().replace(/\s+/g,' ');var tp=$('novaTipo').value;return{id:o.id+'__NOVA-'+ao(nome||'SEM_NOME'),nome:nome,tipo:tp,novo:true}}
 return o.caixas.find(function(c){return c.id===$('cx').value})||null}
@@ -208,7 +208,7 @@ if(origem==='camera'&&!p)msg('Foto '+(i+1)+' ficou sem GPS. Ative a localizaçã
 img.onerror=function(){msg('Não consegui abrir essa foto. Tente outra.','bad')};img.src=u}
 
 function run(fn){var a=[].slice.call(arguments,1);return fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn:fn,args:a})}).then(function(r){if(!r.ok)throw new Error('servidor respondeu '+r.status);return r.json()}).then(function(j){if(!j||!j.ok)throw new Error(j&&j.erro||'erro no servidor');return j.r})}
-$('enviar').onclick=async function(){var o=obraAtual(),c=cxAtual();if(!o||!c)return;var tec=$('tec').value.trim();if(!tec){msg('Preencha seu nome ou equipe.','bad');$('tec').focus();return}
+$('enviar').onclick=async function(){var o=obraAtual(),c=cxAtual();if(!o||!c)return;var tec=$('tec').value.trim();if(!tec){msg('Preencha seu nome ou equipe (campo lá em cima) e toque em Enviar de novo.','bad');$('tec').style.border='2px solid #d33';$('tec').scrollIntoView({block:'center'});try{alert('Falta preencher "Seu nome ou equipe" lá em cima. Preencha e toque em Enviar de novo. As fotos continuam salvas.')}catch(e){}$('tec').focus();return}
 var en=erroNova(c);if(en){msg(en,'bad');return}try{localStorage.setItem('tec3w',tec)}catch(e){}
 var b=this;b.disabled=true;var n=ROT[c.tipo].length;
 var geos=[];for(var k=0;k<n;k++)if(fotos[k].geo)geos.push(fotos[k].geo);geos.sort(function(a,b){return a[2]-b[2]});
